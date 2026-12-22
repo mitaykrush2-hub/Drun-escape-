@@ -22,7 +22,7 @@ jobs:
       - name: Prepare assets and download Three.js
         run: |
           mkdir -p assets src
-          cp index.html game.js game2.js assets/
+          cp index.html p1.js p2.js p3.js p4.js p5.js p6.js p7.js assets/
           curl -sL https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o assets/three.min.js
 
       - name: Build APK
