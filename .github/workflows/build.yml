@@ -1,0 +1,93 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare assets and download Three.js
+        run: |
+          mkdir -p assets src
+          cp index.html game.js game2.js assets/
+          curl -sL https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o assets/three.min.js
+
+      - name: Build APK
+        run: |
+          SDK=$ANDROID_HOME
+          BT=$(ls -d $SDK/build-tools/* | sort -V | tail -1)
+          AJ=$(ls -d $SDK/platforms/android-* | sort -V | tail -1)/android.jar
+
+          cat > AndroidManifest.xml << 'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.drun.escape" android:versionCode="1" android:versionName="1.0">
+            <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="33" />
+            <application android:label="Сбеги от Друна" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+              <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden" android:screenOrientation="sensorLandscape">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+
+          mkdir -p src/com/drun/escape
+          cat > src/com/drun/escape/MainActivity.java << 'EOF'
+          package com.drun.escape;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.view.WindowManager;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          public class MainActivity extends Activity {
+            @Override protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+              WebView wv = new WebView(this);
+              WebSettings s = wv.getSettings();
+              s.setJavaScriptEnabled(true);
+              s.setDomStorageEnabled(true);
+              s.setAllowFileAccess(true);
+              s.setAllowFileAccessFromFileURLs(true);
+              s.setAllowUniversalAccessFromFileURLs(true);
+              s.setMediaPlaybackRequiresUserGesture(false);
+              wv.setWebViewClient(new WebViewClient());
+              wv.setBackgroundColor(0xFF000000);
+              setContentView(wv);
+              wv.loadUrl("file:///android_asset/index.html");
+            }
+          }
+          EOF
+
+          javac --release 8 -classpath "$AJ" -d classes src/com/drun/escape/MainActivity.java
+          $BT/d8 --lib "$AJ" --output . classes/com/drun/escape/*.class
+
+          $BT/aapt2 link -o base.apk -I "$AJ" --manifest AndroidManifest.xml -A assets
+          zip -0 -j base.apk classes.dex
+
+          $BT/zipalign -f 4 base.apk aligned.apk
+
+          keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          $BT/apksigner sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out DrunEscape.apk aligned.apk
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Сбеги от Друна v1.0.${{ github.run_number }}
+          files: DrunEscape.apk
