@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Сбеги от Друна</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;user-select:none;-webkit-user-select:none;font-family:'Courier New',monospace}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;color:#ddd}
+#game-canvas{display:block;width:100%;height:100%}
+#menu-overlay{position:fixed;inset:0;z-index:30;pointer-events:none;display:flex;justify-content:space-between}
+#menu-left{width:32%;padding:18vh 0 6vh 5vw;display:flex;flex-direction:column;justify-content:space-between}
+.menu-btn{pointer-events:auto;width:fit-content;min-width:130px;background:rgba(8,8,8,.75);border:1px solid rgba(255,255,255,.1);color:#e8e8e8;font-family:'Times New Roman',serif;font-size:clamp(16px,3vw,28px);letter-spacing:2px;padding:8px 22px;cursor:pointer;text-transform:uppercase;box-shadow:0 4px 14px rgba(0,0,0,.85)}
+.menu-btn:active{background:rgba(70,12,10,.9);transform:scale(.96)}
+#menu-right{width:55%;padding:7vh 4vw 0 0;display:flex;flex-direction:column;align-items:flex-end}
+#game-logo{font-family:'Impact','Arial Black',sans-serif;font-size:clamp(36px,8.5vw,104px);line-height:.95;color:#e6e4dc;text-align:right;text-transform:uppercase;letter-spacing:4px;text-shadow:0 0 2px #000,3px 3px 0 #1a1a1a,-2px -2px 0 #444,0 0 28px rgba(0,0,0,.95)}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10;display:none}
+#inventory{position:absolute;top:10px;left:10px;background:rgba(5,5,5,.74);padding:8px 12px;border:1px solid #333;border-radius:4px;font-size:12px;line-height:1.55}
+.item-tag{color:#6c6}.item-tag.missing{color:#a44}
+#state-indicator{position:absolute;top:10px;right:10px;background:rgba(5,5,5,.74);border:1px solid #333;padding:6px 10px;border-radius:4px;font-size:12px;color:#8cf}
+#prompt{position:absolute;bottom:24%;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.86);border:1px solid #8a2222;color:#eee;padding:8px 16px;border-radius:4px;font-size:14px;display:none;text-align:center;max-width:84%}
+#stamina-bar{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);width:140px;height:5px;background:rgba(0,0,0,.65);border:1px solid #333;overflow:hidden}
+#stamina-fill{height:100%;background:#8a2;width:100%}
+#mobile-controls{position:fixed;inset:0;z-index:15;display:none;pointer-events:none}
+#joy-zone{position:absolute;left:18px;bottom:18px;width:126px;height:126px;border-radius:50%;background:rgba(255,255,255,.05);border:2px solid rgba(255,255,255,.16);pointer-events:auto;touch-action:none}
+#joy-knob{position:absolute;left:41px;top:41px;width:44px;height:44px;border-radius:50%;background:rgba(180,50,40,.55);border:2px solid rgba(255,120,100,.7)}
+#look-zone{position:absolute;right:0;top:0;width:60%;height:100%;pointer-events:auto;touch-action:none}
+.action-btn{position:absolute;pointer-events:auto;touch-action:manipulation;background:rgba(15,15,15,.82);border:2px solid #666;color:#ddd;border-radius:50%;font-weight:bold;font-size:11px;display:flex;align-items:center;justify-content:center;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.7)}
+.action-btn:active{background:rgba(120,20,10,.88);border-color:#f44}
+#btn-crouch{right:14px;bottom:170px;width:66px;height:66px}
+#btn-interact{right:90px;bottom:165px;width:72px;height:72px;border-color:#2a7;color:#8f8}
+#btn-hide{right:14px;bottom:92px;width:66px;height:66px;border-color:#48f;color:#8cf}
+#btn-sprint{right:90px;bottom:82px;width:72px;height:72px;border-color:#c90;color:#fc0}
+#vignette{position:fixed;inset:0;pointer-events:none;z-index:5;background:radial-gradient(circle,transparent 42%,rgba(0,0,0,.82) 100%)}
+#danger-overlay{position:fixed;inset:0;pointer-events:none;z-index:6;box-shadow:inset 0 0 160px rgba(180,0,0,0);transition:box-shadow .25s}
+#hide-overlay{position:fixed;inset:0;pointer-events:none;z-index:8;display:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.94) 0px,rgba(0,0,0,.94) 22px,rgba(35,30,25,.42) 26px,rgba(0,0,0,.94) 44px)}
+.modal{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;padding:20px}
+.modal-box{max-width:520px;width:100%;background:#111;border:1px solid #553333;padding:22px;border-radius:6px;font-size:13px;line-height:1.6}
+.modal-box h3{color:#c33;font-family:Georgia,serif;font-size:22px;margin-bottom:12px;text-align:center}
+#jumpscare-name{position:fixed;inset:0;z-index:55;display:none;align-items:center;justify-content:center;pointer-events:none;font-family:Impact,sans-serif;font-size:clamp(60px,18vw,160px);color:#d00;text-shadow:0 0 40px #f00,6px 6px 0 #200;letter-spacing:10px;animation:shake .05s infinite}
+@keyframes shake{0%{transform:translate(4px,-3px) rotate(-1deg) scale(1.03)}50%{transform:translate(-4px,3px) rotate(1deg) scale(.98)}100%{transform:translate(3px,4px) rotate(0) scale(1.02)}}
+#gameover-screen,#win-screen{position:fixed;inset:0;z-index:60;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}
+#gameover-screen{background:radial-gradient(circle,#240606 0%,#050000 100%)}
+#win-screen{background:radial-gradient(circle,#0a2412 0%,#010502 100%)}
+#gameover-screen h2{font-size:clamp(28px,7vw,60px);color:#d01010;text-shadow:0 0 24px #f00;margin-bottom:10px;font-family:Georgia,serif}
+#gameover-screen h3{font-size:clamp(18px,4.5vw,34px);color:#ddd;margin-bottom:28px;letter-spacing:5px}
+#win-screen h2{font-size:clamp(26px,6.5vw,52px);color:#3c6;text-shadow:0 0 20px #0a4;margin-bottom:24px;font-family:Georgia,serif}
+.btn-red{background:#4a0a0a;color:#eee;border:2px solid #a22;padding:14px 36px;font-size:19px;font-family:Georgia,serif;font-weight:bold;cursor:pointer;border-radius:4px;text-transform:uppercase;box-shadow:0 0 15px rgba(180,0,0,.45)}
+</style>
+</head>
+<body>
+<canvas id="game-canvas"></canvas>
+<div id="vignette"></div>
+<div id="danger-overlay"></div>
+<div id="hide-overlay"></div>
+
+<div id="menu-overlay">
+  <div id="menu-left">
+    <div style="display:flex;flex-direction:column;gap:14px;">
+      <button class="menu-btn" id="btn-play">PLAY</button>
+      <button class="menu-btn" id="btn-help" style="font-size:clamp(13px,2.2vw,20px)">КАК ИГРАТЬ</button>
+    </div>
+    <button class="menu-btn" id="btn-quit">QUIT</button>
+  </div>
+  <div id="menu-right"><div id="game-logo">СБЕГИ<br>ОТ ДРУНА</div></div>
+</div>
+
+<div id="hud">
+  <div id="inventory">
+    <div>ПРЕДМЕТЫ ДЛЯ ПОБЕГА:</div>
+    <div id="inv-key" class="item-tag missing">✖ Ключ от двери</div>
+    <div id="inv-lockpick" class="item-tag missing">✖ Отмычка</div>
+    <div id="inv-crowbar" class="item-tag missing">✖ Лом</div>
+  </div>
+  <div id="state-indicator">СТОЯ</div>
+  <div id="prompt"></div>
+  <div id="stamina-bar"><div id="stamina-fill"></div></div>
+</div>
+
+<div id="mobile-controls">
+  <div id="joy-zone"><div id="joy-knob"></div></div>
+  <div id="look-zone"></div>
+  <div id="btn-crouch" class="action-btn">ПРИСЕД</div>
+  <div id="btn-interact" class="action-btn">ДЕЙСТВ</div>
+  <div id="btn-hide" class="action-btn">СПРЯТ</div>
+  <div id="btn-sprint" class="action-btn">БЕГ</div>
+</div>
+
+<div id="help-modal" class="modal">
+  <div class="modal-box">
+    <h3>СБЕГИ ОТ ДРУНА</h3>
+    <p>• Найди Лом, Отмычку и Ключ.</p>
+    <p>• Открой главную дверь на 1 этаже.</p>
+    <p>• Друн слышит шаги и бег. Присед тихий.</p>
+    <p>• Прячься под кроватью и в шкафах.</p>
+    <button class="btn-red" id="btn-close-help" style="width:100%;margin-top:16px">ПОНЯТНО</button>
+  </div>
+</div>
+
+<div id="jumpscare-name">ДРУН</div>
+
+<div id="gameover-screen">
+  <h2>ТЕБЯ ПОЙМАЛ ДРУН</h2>
+  <h3>ДРУН НАШЁЛ ТЕБЯ</h3>
+  <button class="btn-red" onclick="location.reload()">ПОПРОБОВАТЬ СНОВА</button>
+</div>
+
+<div id="win-screen">
+  <h2>ТЫ СБЕЖАЛ ОТ ДРУНА!</h2>
+  <button class="btn-red" onclick="location.reload()">ИГРАТЬ СНОВА</button>
+</div>
+
+<script src="three.min.js"></script>
+<script src="game.js"></script>
+<script src="game2.js"></script>
+</body>
+</html>
