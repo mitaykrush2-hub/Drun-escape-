@@ -1,0 +1,89 @@
+const f = (x, y) => Math.abs(Math.sin(x * 127.1 + y * 311.7) * 43758.5453) % 1;
+const vn = (x, y) => {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  return f(ix, iy) + (f(ix + 1, iy) - f(ix, iy)) * ux + (f(ix, iy + 1) - f(ix, iy)) * uy + (f(ix, iy) - f(ix + 1, iy) - f(ix, iy + 1) + f(ix + 1, iy + 1)) * ux * uy;
+};
+const fbm = (x, y) => { let v = 0, a = 0.5, fr = 1; for (let i = 0; i < 4; i++) { v += a * vn(x * fr, y * fr); fr *= 2.03; a *= 0.5; } return v; };
+function pTex(sz, fn) {
+  const a = document.createElement('canvas'), b = document.createElement('canvas');
+  a.width = a.height = b.width = b.height = sz;
+  const ca = a.getContext('2d'), cb = b.getContext('2d');
+  const ia = ca.createImageData(sz, sz), ib = cb.createImageData(sz, sz);
+  for (let y = 0; y < sz; y++) for (let x = 0; x < sz; x++) {
+    const o = fn(x / sz, y / sz), i = (y * sz + x) * 4;
+    ia.data[i] = o[0]; ia.data[i + 1] = o[1]; ia.data[i + 2] = o[2]; ia.data[i + 3] = 255;
+    ib.data[i] = ib.data[i + 1] = ib.data[i + 2] = o[3]; ib.data[i + 3] = 255;
+  }
+  ca.putImageData(ia, 0, 0); cb.putImageData(ib, 0, 0);
+  const m = new THREE.CanvasTexture(a), bm = new THREE.CanvasTexture(b);
+  m.wrapS = m.wrapT = bm.wrapS = bm.wrapT = THREE.RepeatWrapping;
+  m.encoding = THREE.sRGBEncoding; m.anisotropy = 4;
+  return { map: m, bumpMap: bm };
+}
+const T = {
+  wall: pTex(96, (u, v) => {
+    const n = fbm(u * 5, v * 5), mold = fbm(u * 2.5 + 3, v * 2.5 + 1), peel = fbm(u * 3 + 7, v * 3 + 2);
+    let b = 82 + (n - 0.5) * 45, r = b * 0.91, g = b * 0.96, bl = b * 0.88;
+    if (mold > 0.54) { const m = (mold - 0.54) * 1.9; r *= 1 - m * 0.8; g *= 1 - m * 0.65; bl *= 1 - m * 0.8; }
+    if (peel > 0.6) { const dr = 32 + n * 25; r = dr; g = dr; bl = dr * 0.95; }
+    return [r, g, bl, 128 + (fbm(u * 8, v * 8) - 0.5) * 105 + (peel > 0.6 ? -60 : 25)];
+  }),
+  floor: pTex(96, (u, v) => {
+    const pl = Math.floor(u * 6), lu = (u * 6) % 1, gap = lu < 0.05 || lu > 0.95;
+    const gr = fbm(u * 24 + pl * 5, v * 5);
+    let b = 42 + (gr - 0.5) * 34 + (f(pl, 3) - 0.5) * 16;
+    if (gap) b *= 0.2;
+    if (fbm(u * 6, v * 6) > 0.62) b += 12;
+    return [b * 1.05, b * 0.86, b * 0.67, gap ? 25 : 128 + (gr - 0.5) * 95];
+  }),
+  conc: pTex(96, (u, v) => {
+    const n = fbm(u * 5, v * 5), mold = fbm(u * 2.5 + 5, v * 2.5 + 2), dr = fbm(u * 14, v * 1.5 + 4);
+    let b = 76 + (n - 0.5) * 34, r = b * 0.88, g = b * 0.94, bl = b * 0.92;
+    if (mold > 0.54) { const m = (mold - 0.54) * 1.8; r *= 1 - m * 0.85; g *= 1 - m * 0.68; bl *= 1 - m * 0.85; }
+    if (dr > 0.58) { const k = 1 - (dr - 0.58) * 1.5; r *= k; g *= k; bl *= k; }
+    return [r, g, bl, 128 + (fbm(u * 9, v * 9) - 0.5) * 110];
+  }),
+  wood: pTex(64, (u, v) => {
+    const gr = fbm(u * 5, v * 28), n = fbm(u * 7 + 2, v * 7 + 4);
+    const b = 52 + (gr - 0.5) * 38 + (n - 0.5) * 16;
+    return [b * 1.12, b * 0.82, b * 0.58, 128 + (gr - 0.5) * 100];
+  }),
+  skin: pTex(96, (u, v) => {
+    const n = fbm(u * 6, v * 6), vn2 = fbm(u * 14 + 4, v * 14 + 8), br = fbm(u * 3.2 + 11, v * 3.2 + 2);
+    let r = 54 + (n - 0.5) * 36 + (br - 0.5) * 40, g = 25 + (n - 0.5) * 18, bl = 31 + (n - 0.5) * 22 + (br - 0.5) * 22;
+    if (vn2 > 0.57) { const k = 1 - (vn2 - 0.57) * 1.8; r *= k; g *= k; bl *= k; }
+    return [r, g, bl, 128 + (fbm(u * 8, v * 8) - 0.5) * 75];
+  }),
+  cloth: pTex(96, (u, v) => {
+    const wv = Math.sin(u * 110) * Math.sin(v * 110) * 7, n = fbm(u * 5, v * 5), st = fbm(u * 9 + 3, v * 9 + 1);
+    let b = 112 + (n - 0.5) * 40 + wv, r = b * 0.98, g = b * 0.96, bl = b * 0.9;
+    if (st > 0.54) { const k = 1 - (st - 0.54) * 1.8; r *= k; g *= k; bl *= k; }
+    return [r, g, bl, 128 + Math.sin(u * 110) * Math.sin(v * 110) * 20 + (fbm(u * 6, v * 6) - 0.5) * 50];
+  })
+};
+T.wall.map.repeat.set(2, 1.5); T.wall.bumpMap.repeat.set(2, 1.5);
+T.floor.map.repeat.set(5, 5); T.floor.bumpMap.repeat.set(5, 5);
+T.conc.map.repeat.set(2, 2); T.conc.bumpMap.repeat.set(2, 2);
+const M = G.M = {
+  wall: new THREE.MeshStandardMaterial({ map: T.wall.map, bumpMap: T.wall.bumpMap, bumpScale: 0.06, roughness: 0.93 }),
+  floor: new THREE.MeshStandardMaterial({ map: T.floor.map, bumpMap: T.floor.bumpMap, bumpScale: 0.05, roughness: 0.82 }),
+  conc: new THREE.MeshStandardMaterial({ map: T.conc.map, bumpMap: T.conc.bumpMap, bumpScale: 0.06, roughness: 0.94 }),
+  ceil: new THREE.MeshStandardMaterial({ map: T.conc.map, bumpMap: T.conc.bumpMap, bumpScale: 0.04, roughness: 0.95, color: 0x555555 }),
+  wood: new THREE.MeshStandardMaterial({ map: T.wood.map, bumpMap: T.wood.bumpMap, bumpScale: 0.05, roughness: 0.78 }),
+  dwood: new THREE.MeshStandardMaterial({ map: T.wood.map, bumpMap: T.wood.bumpMap, bumpScale: 0.06, roughness: 0.78, color: 0x7a6855 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0x26292c, roughness: 0.5, metalness: 0.7 }),
+  bmetal: new THREE.MeshStandardMaterial({ color: 0x181a1c, roughness: 0.48, metalness: 0.75 }),
+  skin: new THREE.MeshStandardMaterial({ map: T.skin.map, bumpMap: T.skin.bumpMap, bumpScale: 0.045, roughness: 0.85 }),
+  cloth: new THREE.MeshStandardMaterial({ map: T.cloth.map, bumpMap: T.cloth.bumpMap, bumpScale: 0.05, roughness: 0.96 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x050102, roughness: 1 }),
+  eye: new THREE.MeshBasicMaterial({ color: 0xe8e6dc }),
+  pupil: new THREE.MeshBasicMaterial({ color: 0x050505 }),
+  teeth: new THREE.MeshStandardMaterial({ color: 0x9a8c6e, roughness: 0.55 }),
+  wax: new THREE.MeshStandardMaterial({ color: 0xc8b890, roughness: 0.7 }),
+  brass: new THREE.MeshStandardMaterial({ color: 0x6e5628, metalness: 0.8, roughness: 0.35 }),
+  flame: new THREE.MeshBasicMaterial({ color: 0xffaa33 }),
+  green: new THREE.MeshBasicMaterial({ color: 0x33ff55 }),
+  red: new THREE.MeshBasicMaterial({ color: 0xff2222 }),
+  rug: new THREE.MeshStandardMaterial({ color: 0x2a1414, roughness: 0.98 })
+};
